@@ -223,14 +223,14 @@ export default function TrainerDashboard({ sessions, trainer }: { sessions: any[
                                    Total Kapasite: Raketli {sess.total_racket_capacity || sess.racket_capacity} | Raketsiz {sess.total_no_racket_capacity || sess.no_racket_capacity}
                                </div>
                            </div>
-                           <div className="flex flex-col gap-2">
+                           <div className="flex flex-col gap-2 items-end">
                              <button
                                  onClick={() => handleToggleActive(sess.id, sess.is_active)}
                                  disabled={isPending}
-                                 className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors flex-shrink-0"
+                                 className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 ${sess.is_active ? 'bg-green-500' : 'bg-slate-300'}`}
                                  title={sess.is_active ? "Seansı Kapat (Arşivle)" : "Seansı Aktifleştir (Yayına Al)"}
                              >
-                                 {sess.is_active ? <PowerOff className="w-5 h-5" /> : <Power className="w-5 h-5" />}
+                                 <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${sess.is_active ? 'translate-x-5' : 'translate-x-0'}`} />
                              </button>
                              <button
                                  onClick={() => handleDelete(sess.id)}

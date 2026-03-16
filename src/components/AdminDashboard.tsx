@@ -212,8 +212,7 @@ export default function AdminDashboard({ staffMembers }: { staffMembers: any[] }
              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {staffMembers.map((member) => (
                    <div key={member.student_id} className="p-4 border border-slate-200 rounded-xl flex items-start gap-4">
-                      {/* Placeholder Image is static according to prompt instruction unless supabase bucket is used. We use mutenis.jpg directly */}
-                      <img src="/mutenis.jpg" alt="Profile" className="w-12 h-12 rounded-full object-cover border border-slate-200" />
+                      <img src={member.trainers?.[0]?.photo_url || "/mutenis.jpg"} alt="Profile" className="w-12 h-12 rounded-full object-cover border border-slate-200" />
                       <div className="flex-1">
                          <div className="flex justify-between items-start">
                             <h4 className="font-semibold text-sm text-slate-900">{member.trainers?.[0]?.name || "İsimsiz"}</h4>

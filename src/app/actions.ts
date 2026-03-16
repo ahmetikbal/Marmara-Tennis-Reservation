@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { login, getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 
-export function getActiveWeekStartDate(): string {
+export async function getActiveWeekStartDate(): Promise<string> {
   // Returns YYYY-MM-DD of the active Monday
   // Mon-Fri -> This week's Monday
   // Sat-Sun -> Next week's Monday
@@ -161,7 +161,7 @@ export async function bookSessionAction(formData: FormData) {
     return { error: "Ad Soyad ve geçerli bir Telefon Numarası zorunludur." };
   }
 
-  const week_start_date = getActiveWeekStartDate();
+  const week_start_date = await getActiveWeekStartDate();
 
   const { data, error } = await supabase.rpc("book_session", {
     p_session_id: session_id,
@@ -208,35 +208,6 @@ export async function cancelReservationAction(reservationId: string) {
     .eq("student_id", sessionUser.student_id);
 
   if (error) return { error: "İptal sırasında hata oluştu." };
-
-  // Then restore capacity
-  // For concurrency this could be an RPC but for cancellation it's less critical (just a simple query). 
-  // NextJS Server Action calls Supabase DB function ideally, but since we don't have one:
-  if (res.has_racket) {
-    const { data: sess } = await supabase
-      .from("sessions")
-      .select("racket_capacity")
-      .eq("id", res.session_id)
-      .single();
-    if (sess) {
-      await supabase
-        .from("sessions")
-        .update({ racket_capacity: sess.racket_capacity + 1 })
-        .eq("id", res.session_id);
-    }
-  } else {
-    const { data: sess } = await supabase
-      .from("sessions")
-      .select("no_racket_capacity")
-      .eq("id", res.session_id)
-      .single();
-    if (sess) {
-      await supabase
-        .from("sessions")
-        .update({ no_racket_capacity: sess.no_racket_capacity + 1 })
-        .eq("id", res.session_id);
-    }
-  }
 
   revalidatePath("/");
   return { success: true };
@@ -325,32 +296,6 @@ export async function trainerCancelReservation(reservation_id: string) {
     .eq("id", reservation_id);
 
   if (error) return { error: "İptal sırasında hata oluştu." };
-
-  if (res.has_racket) {
-    const { data: sess } = await supabase
-      .from("sessions")
-      .select("racket_capacity")
-      .eq("id", res.session_id)
-      .single();
-    if (sess) {
-      await supabase
-        .from("sessions")
-        .update({ racket_capacity: sess.racket_capacity + 1 })
-        .eq("id", res.session_id);
-    }
-  } else {
-    const { data: sess } = await supabase
-      .from("sessions")
-      .select("no_racket_capacity")
-      .eq("id", res.session_id)
-      .single();
-    if (sess) {
-      await supabase
-        .from("sessions")
-        .update({ no_racket_capacity: sess.no_racket_capacity + 1 })
-        .eq("id", res.session_id);
-    }
-  }
 
   revalidatePath("/trainer");
   revalidatePath("/");

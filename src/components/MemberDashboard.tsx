@@ -116,7 +116,10 @@ export default function MemberDashboard({
                      />
                      <div>
                        <div className="font-semibold text-slate-900">
-                          {DAYS[res.sessions?.day_of_week]} • {res.sessions?.start_time.slice(0, 5)}
+                          {DAYS[res.sessions?.day_of_week]} • {res.sessions?.start_time.slice(0, 5)} - {res.sessions?.end_time.slice(0, 5)}
+                       </div>
+                       <div className="text-xs bg-blue-100 text-blue-700 font-mono font-bold px-2 py-0.5 rounded uppercase mt-1 inline-block">
+                          Kort {res.sessions?.court || "A"}
                        </div>
                        <div className="text-sm text-slate-500 mt-1 flex flex-col gap-0.5">
                           <span className="flex items-center gap-1.5 font-medium text-slate-700">
