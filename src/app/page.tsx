@@ -36,7 +36,9 @@ export default async function MemberPage() {
     .select(`
       *,
       trainers (
-        name
+        name,
+        phone,
+        photo_url
       )
     `)
     .eq("is_active", true)

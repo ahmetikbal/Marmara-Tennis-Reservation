@@ -41,5 +41,5 @@ export default async function TrainerPage() {
     .order("day_of_week", { ascending: true })
     .order("start_time", { ascending: true });
 
-  return <TrainerDashboard sessions={sessions || []} />;
+  return <TrainerDashboard sessions={sessions || []} trainer={trainer} />;
 }

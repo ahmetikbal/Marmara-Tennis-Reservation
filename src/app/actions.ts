@@ -98,6 +98,8 @@ export async function createSession(formData: FormData) {
     end_time,
     racket_capacity,
     no_racket_capacity,
+    total_racket_capacity: racket_capacity,
+    total_no_racket_capacity: no_racket_capacity,
     is_active: true,
   });
 
@@ -209,6 +211,119 @@ export async function cancelReservationAction(reservationId: string) {
     }
   }
 
+  revalidatePath("/");
+  return { success: true };
+}
+
+//// V2 ADMIN & TRAINER MANAGEMENT ACTIONS ////
+export async function createStaffMember(formData: FormData) {
+  const sessionUser = await getSession();
+  if (sessionUser?.role !== "admin") return { error: "Yetkisiz erişim" };
+
+  const student_id = formData.get("student_id")?.toString().trim();
+  const name = formData.get("name")?.toString().trim();
+  const phone = formData.get("phone")?.toString().trim();
+  const role = formData.get("role")?.toString() as "admin" | "trainer";
+
+  if (!student_id || !name || !role) {
+    return { error: "Numara, İsim ve Rol zorunludur." };
+  }
+
+  // 1. Check or insert into allowed_users
+  const { error: userError } = await supabase
+    .from("allowed_users")
+    .upsert({ student_id, role }, { onConflict: "student_id" });
+
+  if (userError) return { error: "Kullanıcı yetkisi güncellenemedi." };
+
+  // 2. Insert into trainers table (since admins act as trainers too as per early logic, or maybe just trainers)
+  // Let's upsert the profile in trainers
+  const { error: trainerError } = await supabase
+    .from("trainers")
+    .upsert(
+      { student_id, name, phone },
+      { onConflict: "student_id" }
+    );
+
+  if (trainerError) return { error: "Profil bilgisi kaydedilemedi." };
+
+  revalidatePath("/admin");
+  return { success: true };
+}
+
+export async function updateTrainerProfile(formData: FormData) {
+  const sessionUser = await getSession();
+  if (!sessionUser) return { error: "Yetkisiz erişim" };
+
+  const name = formData.get("name")?.toString().trim();
+  const phone = formData.get("phone")?.toString().trim();
+  
+  // Sadece öğrenci numarası ile profil güncellemesine izin ver. (Role kontrolü: trainer veya admin olabilir)
+  if (sessionUser.role !== "trainer" && sessionUser.role !== "admin") {
+      return { error: "Sadece eğitmenler profil güncelleyebilir." };
+  }
+
+  if (!name) return { error: "Ad zorunludur." };
+
+  const { error } = await supabase
+    .from("trainers")
+    .update({ name, phone })
+    .eq("student_id", sessionUser.student_id);
+
+  if (error) return { error: "Profil güncellenemedi." };
+  
+  revalidatePath("/trainer");
+  return { success: true };
+}
+
+export async function trainerCancelReservation(reservation_id: string) {
+  const sessionUser = await getSession();
+  if (!sessionUser || (sessionUser.role !== "trainer" && sessionUser.role !== "admin")) {
+      return { error: "Yetkisiz erişim" };
+  }
+
+  const { data: res } = await supabase
+    .from("reservations")
+    .select("session_id, has_racket")
+    .eq("id", reservation_id)
+    .single();
+
+  if (!res) return { error: "Rezervasyon bulunamadı." };
+
+  const { error } = await supabase
+    .from("reservations")
+    .delete()
+    .eq("id", reservation_id);
+
+  if (error) return { error: "İptal sırasında hata oluştu." };
+
+  if (res.has_racket) {
+    const { data: sess } = await supabase
+      .from("sessions")
+      .select("racket_capacity")
+      .eq("id", res.session_id)
+      .single();
+    if (sess) {
+      await supabase
+        .from("sessions")
+        .update({ racket_capacity: sess.racket_capacity + 1 })
+        .eq("id", res.session_id);
+    }
+  } else {
+    const { data: sess } = await supabase
+      .from("sessions")
+      .select("no_racket_capacity")
+      .eq("id", res.session_id)
+      .single();
+    if (sess) {
+      await supabase
+        .from("sessions")
+        .update({ no_racket_capacity: sess.no_racket_capacity + 1 })
+        .eq("id", res.session_id);
+    }
+  }
+
+  revalidatePath("/trainer");
   revalidatePath("/");
   return { success: true };
 }

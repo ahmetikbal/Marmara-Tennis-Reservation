@@ -12,8 +12,11 @@ export default async function Navigation() {
       <div className="max-w-7xl mx-auto px-4 md:px-8">
         <div className="flex h-16 items-center justify-between">
           <div className="flex items-center gap-8">
-            <Link href="/" className="font-semibold text-lg text-slate-800 tracking-tight">
-              🎾 Marmara Tenis
+            <Link href="/" className="flex items-center gap-3">
+              <img src="/mutenis.jpg" alt="Marmara Tenis" className="w-10 h-10 rounded-lg shadow-sm" />
+              <span className="text-xl font-bold bg-gradient-to-r from-red-600 to-red-500 bg-clip-text text-transparent hidden sm:inline-block">
+                Marmara Tenis
+              </span>
             </Link>
             <div className="hidden md:flex gap-4">
               <Link
