@@ -14,6 +14,7 @@ export default function AdminDashboard({ staffMembers }: { staffMembers: any[] }
     student_id: "",
     name: "",
     phone: "",
+    photo_url: "",
     role: "trainer",
   });
 
@@ -41,6 +42,7 @@ export default function AdminDashboard({ staffMembers }: { staffMembers: any[] }
       formData.append("student_id", staffForm.student_id);
       formData.append("name", staffForm.name);
       formData.append("phone", staffForm.phone);
+      if (staffForm.photo_url) formData.append("photo_url", staffForm.photo_url);
       formData.append("role", staffForm.role);
 
       const res = await createStaffMember(formData);
@@ -48,7 +50,7 @@ export default function AdminDashboard({ staffMembers }: { staffMembers: any[] }
         toast.error(res.error);
       } else {
         toast.success("Yönetici/Eğitmen başarıyla kaydedildi.");
-        setStaffForm({ student_id: "", name: "", phone: "", role: "trainer" });
+        setStaffForm({ student_id: "", name: "", phone: "", photo_url: "", role: "trainer" });
       }
     });
   };
@@ -176,6 +178,16 @@ export default function AdminDashboard({ staffMembers }: { staffMembers: any[] }
                      onChange={(e) => setStaffForm({...staffForm, phone: e.target.value})}
                      type="tel"
                      placeholder="05xxxx"
+                     className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+               </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Fotoğraf URL (Opsiyonel)</label>
+                  <input
+                     value={staffForm.photo_url}
+                     onChange={(e) => setStaffForm({...staffForm, photo_url: e.target.value})}
+                     type="url"
+                     placeholder="https://..."
                      className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                   />
                </div>

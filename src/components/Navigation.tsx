@@ -18,7 +18,7 @@ export default async function Navigation() {
                 Marmara Tenis
               </span>
             </Link>
-            <div className="hidden md:flex gap-4">
+            <div className="flex gap-4 sm:ml-4 overflow-x-auto whitespace-nowrap hide-scrollbar max-w-[50vw]">
               <Link
                 href="/"
                 className="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors"

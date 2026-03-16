@@ -3,15 +3,12 @@
 import { useState, useTransition, useMemo } from "react";
 import { bookSessionAction, cancelReservationAction } from "@/app/actions";
 import { toast } from "sonner";
-import { Calendar, Trash2, Clock, UserIcon, Info, MapPin } from "lucide-react";
+import { Calendar, Trash2, UserIcon, Info } from "lucide-react";
 
 // Day array starting from Monday (1) to Sunday (0) to match logic
 const DAYS = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 const ORDERED_DAYS = [1, 2, 3, 4, 5, 6, 0]; 
 const LEVELS = [1, 2, 3, 4];
-
-// Helpers for the calendar view
-const HOURS = Array.from({ length: 15 }, (_, i) => i + 8); // 08:00 to 22:00
 
 export default function MemberDashboard({
   sessions,
@@ -26,11 +23,14 @@ export default function MemberDashboard({
   const [selectedSession, setSelectedSession] = useState<any | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  // Pick the most recent reservation details to auto-fill
+  const lastReservation = myReservations.sort((a,b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+
   // Reservation Modal Form State
   const [formData, setFormData] = useState({
-    name_surname: "",
-    phone_number: "",
-    has_racket: "true",
+    name_surname: lastReservation?.name_surname || "",
+    phone_number: lastReservation?.phone_number || "",
+    has_racket: "false", // Default to 'Raketim Yok'
   });
 
   const filteredSessions = sessions.filter((s) => s.level === activeLevel);
@@ -39,22 +39,23 @@ export default function MemberDashboard({
   // Helper calculating next week's date range to dynamic string
   const weekString = useMemo(() => {
      const today = new Date();
-     // If today is Saturday (6) or Sunday (0), it shows "Next week". 
-     // Else it shows "This week" depending on the logic. 
-     // For simplicity and matching user prompt: just a dynamic string for the upcoming Monday to Sunday week
-     // Let's find the Next Monday
-     const nextMonday = new Date(today);
-     nextMonday.setDate(today.getDate() + ((1 + 7 - today.getDay()) % 7 || 7)); 
-     // If today is exactly Monday, nextMonday is next week. If the prompt implies week starts Mon-Sun.
+     const day = today.getDay();
+     const monday = new Date(today);
      
-     // To strictly match "GG/MM/YYYY - GG/MM/YYYY haftası seansları"
-     // Let's assume the displayed week represents Next Monday to Next Sunday
-     const nextSunday = new Date(nextMonday);
-     nextSunday.setDate(nextMonday.getDate() + 6);
+     if (day === 6) {
+       monday.setDate(today.getDate() + 2);
+     } else if (day === 0) {
+       monday.setDate(today.getDate() + 1);
+     } else {
+       monday.setDate(today.getDate() - (day - 1));
+     }
+
+     const sunday = new Date(monday);
+     sunday.setDate(monday.getDate() + 6);
 
      const fmt = (d: Date) => `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()}`;
      
-     return `${fmt(nextMonday)} - ${fmt(nextSunday)} haftası seansları aşağıdaki gibidir.`;
+     return `${fmt(monday)} - ${fmt(sunday)} haftası seansları aşağıdaki gibidir.`;
   }, []);
 
   const handleCancel = (reservationId: string) => {
@@ -87,15 +88,12 @@ export default function MemberDashboard({
     });
   };
 
-  // Helper to place sessions in the grid
-  const getSessionForSlot = (dayNum: number, hourStart: number) => {
-     // A session is considered in this slot if its start_time falls within [hourStart, hourStart+1)
-     return filteredSessions.find(s => {
-        if (s.day_of_week !== dayNum) return false;
-        const sHour = parseInt(s.start_time.split(":")[0]);
-        return sHour === hourStart;
-     });
-  };
+  // Group by unique time slot strings (e.g. 16:15 - 17:15)
+  const uniqueTimeSlots = useMemo(() => {
+     const slots = new Set<string>();
+     filteredSessions.forEach(s => slots.add(`${s.start_time.slice(0,5)} - ${s.end_time.slice(0,5)}`));
+     return Array.from(slots).sort((a, b) => a.localeCompare(b));
+  }, [filteredSessions]);
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-[1400px] mx-auto">
@@ -111,7 +109,6 @@ export default function MemberDashboard({
               <div key={res.id} className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col group">
                 <div className="flex justify-between items-start mb-4">
                   <div className="flex gap-4">
-                     {/* Trainer Photo (Fallback included) */}
                      <img 
                         src={res.sessions?.trainers?.photo_url || "/mutenis.jpg"} 
                         alt="Trainer" 
@@ -153,12 +150,12 @@ export default function MemberDashboard({
       )}
 
       {/* TABS */}
-      <div className="bg-white rounded-2xl p-2 flex gap-2 overflow-x-auto shadow-sm border border-slate-200 hide-scrollbar">
+      <div className="bg-white rounded-2xl p-2 grid grid-cols-2 sm:flex gap-2 overflow-x-auto shadow-sm border border-slate-200 hide-scrollbar">
         {LEVELS.map((level) => (
           <button
             key={level}
             onClick={() => setActiveLevel(level)}
-            className={`flex-1 min-w-[100px] py-3 px-4 rounded-xl text-sm font-semibold transition-all ${
+            className={`flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all ${
               activeLevel === level
                 ? "bg-slate-900 text-white shadow-md shadow-slate-900/20"
                 : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
@@ -174,7 +171,8 @@ export default function MemberDashboard({
         <div className="flex bg-blue-50/50 border border-blue-100 rounded-xl p-4 gap-3 text-sm text-blue-800 mb-6">
            <Info className="w-5 h-5 flex-shrink-0 text-blue-500" />
            <p className="font-medium">
-              {weekString} Dilediğiniz seans için kaydolabilirsiniz. (Bir sonraki haftanın programı sadece Cumartesi günleri sisteme açılır. Aynı seansa birden fazla rezervasyon yapamazsınız.)
+              Geçerli Tarih Aralığı: <strong>{weekString}</strong><br />
+              Dilediğiniz seans için kaydolabilirsiniz. (Her hafta Cumartesi günleri yeni hafta takvimi kullanıcılara açılmaktadır. Aynı seansa birden fazla rezervasyon yapamazsınız.)
            </p>
         </div>
 
@@ -183,7 +181,7 @@ export default function MemberDashboard({
            <table className="w-full text-sm text-left table-fixed min-w-[1000px]">
               <thead className="text-xs text-slate-600 bg-slate-50 border-b border-slate-200 uppercase">
                  <tr>
-                    <th className="w-20 p-4 border-r border-slate-200 text-center sticky left-0 bg-slate-50 z-10">
+                    <th className="w-24 p-4 border-r border-slate-200 text-center sticky left-0 bg-slate-50 z-10 whitespace-nowrap">
                        Saat
                     </th>
                     {ORDERED_DAYS.map((dayNum) => (
@@ -194,72 +192,87 @@ export default function MemberDashboard({
                  </tr>
               </thead>
               <tbody>
-                 {HOURS.map((hour) => (
-                    <tr key={hour} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/30">
-                       <td className="p-3 border-r border-slate-200 text-center font-medium text-slate-500 sticky left-0 bg-white/90 backdrop-blur-sm z-10 text-xs">
-                          {hour.toString().padStart(2, '0')}:00
+                 {uniqueTimeSlots.map((timeSlot) => (
+                    <tr key={timeSlot} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/30">
+                       <td className="p-3 border-r border-slate-200 text-center font-bold text-slate-600 sticky left-0 bg-white/90 backdrop-blur-sm z-10 text-xs whitespace-nowrap">
+                          {timeSlot}
                        </td>
                        {ORDERED_DAYS.map((dayNum) => {
-                          const sess = getSessionForSlot(dayNum, hour);
+                          const sessionsInCell = filteredSessions.filter(s => 
+                             s.day_of_week === dayNum && 
+                             `${s.start_time.slice(0,5)} - ${s.end_time.slice(0,5)}` === timeSlot
+                          );
                           
-                          if (!sess) {
+                          if (sessionsInCell.length === 0) {
                              return <td key={dayNum} className="p-2 border-r border-slate-100 last:border-0 bg-slate-50/30"></td>;
                           }
 
-                          const isFull = sess.racket_capacity + sess.no_racket_capacity === 0;
-                          const alreadyBooked = myBookedSessionIds.includes(sess.id);
-                          
-                          // Capacity display format: Selected / Total
-                          // For example: 3/4 selected means (Total=4, Remaining(capacity)=1) => Selected = Total - Remaining
-                          const selectedRacket = (sess.total_racket_capacity || sess.racket_capacity) - sess.racket_capacity;
-                          const totalRacket = sess.total_racket_capacity || sess.racket_capacity;
-                          
-                          const selectedNoRacket = (sess.total_no_racket_capacity || sess.no_racket_capacity) - sess.no_racket_capacity;
-                          const totalNoRacket = sess.total_no_racket_capacity || sess.no_racket_capacity;
-
                           return (
                              <td key={dayNum} className="p-2 border-r border-slate-100 last:border-0 align-top">
-                                <div
-                                   className={`h-full p-2.5 rounded-xl border transition-all ${
-                                     isFull
-                                       ? "bg-red-50 border-red-100 opacity-60 cursor-not-allowed"
-                                       : alreadyBooked
-                                       ? "bg-green-50 border-green-200 ring-2 ring-green-500/20 cursor-not-allowed shadow-sm"
-                                       : "bg-white border-slate-200 hover:border-blue-300 hover:shadow-md cursor-pointer"
-                                   }`}
-                                   onClick={() => {
-                                      if (isFull || alreadyBooked) return;
-                                      setSelectedSession(sess);
-                                   }}
-                                 >
-                                    <div className="flex flex-col h-full justify-between gap-2">
-                                       <div className="flex flex-col gap-1">
-                                          <div className="font-bold text-[11px] text-slate-800 flex items-center justify-between">
-                                             {sess.start_time.slice(0, 5)} - {sess.end_time.slice(0, 5)}
-                                             {alreadyBooked && <span className="bg-green-100 text-green-700 px-1.5 py-0.5 rounded text-[9px] uppercase tracking-wider">Kayıtlı</span>}
-                                          </div>
-                                          <div className="text-xs text-slate-600 truncate font-medium flex items-center gap-1">
-                                             <UserIcon className="w-3 h-3" /> {sess.trainers?.name}
-                                          </div>
+                                <div className="flex flex-col gap-2 h-full">
+                                  {sessionsInCell.map(sess => {
+                                     const isFull = sess.racket_capacity + sess.no_racket_capacity === 0;
+                                     const alreadyBooked = myBookedSessionIds.includes(sess.id);
+                                     
+                                     // Capacity display format: Selected / Total
+                                     const selectedRacket = (sess.total_racket_capacity || sess.racket_capacity) - sess.racket_capacity;
+                                     const totalRacket = sess.total_racket_capacity || sess.racket_capacity;
+                                     
+                                     const selectedNoRacket = (sess.total_no_racket_capacity || sess.no_racket_capacity) - sess.no_racket_capacity;
+                                     const totalNoRacket = sess.total_no_racket_capacity || sess.no_racket_capacity;
+
+                                     return (
+                                       <div
+                                          key={sess.id}
+                                          className={`p-2.5 rounded-xl border transition-all ${
+                                            isFull
+                                              ? "bg-red-50 border-red-100 opacity-60 cursor-not-allowed"
+                                              : alreadyBooked
+                                              ? "bg-green-50 border-green-200 ring-2 ring-green-500/20 cursor-not-allowed shadow-sm"
+                                              : "bg-white border-slate-200 hover:border-blue-300 hover:shadow-md cursor-pointer"
+                                          }`}
+                                          onClick={() => {
+                                             if (isFull || alreadyBooked) return;
+                                             setSelectedSession(sess);
+                                          }}
+                                        >
+                                           <div className="flex flex-col h-full justify-between gap-2">
+                                              <div className="flex flex-col gap-1">
+                                                 <div className="font-bold text-[10px] text-slate-800 flex items-center justify-between uppercase">
+                                                    Kort {sess.court || "A"}
+                                                    {alreadyBooked && <span className="bg-green-100 text-green-700 px-1.5 py-0.5 rounded text-[9px] uppercase tracking-wider">Kayıtlı</span>}
+                                                 </div>
+                                                 <div className="text-xs text-slate-600 truncate font-medium flex items-center gap-1">
+                                                    <UserIcon className="w-3 h-3" /> {sess.trainers?.name}
+                                                 </div>
+                                              </div>
+                                              
+                                              <div className="flex flex-col gap-1 text-[10px] font-semibold mt-1 pt-2 border-t border-slate-100/50">
+                                                 <div className="flex justify-between w-full text-slate-500">
+                                                    <span>Raketli:</span> 
+                                                    <span className={selectedRacket >= totalRacket ? "text-red-500" : ""}>{selectedRacket}/{totalRacket}</span>
+                                                 </div>
+                                                 <div className="flex justify-between w-full text-slate-500">
+                                                    <span>Raketsiz:</span> 
+                                                    <span className={selectedNoRacket >= totalNoRacket ? "text-red-500" : ""}>{selectedNoRacket}/{totalNoRacket}</span>
+                                                 </div>
+                                              </div>
+                                           </div>
                                        </div>
-                                       
-                                       <div className="flex flex-col gap-1 text-[10px] font-semibold mt-auto pt-2 border-t border-slate-100/50">
-                                          <div className="flex justify-between w-full text-slate-500">
-                                             <span>Raketli:</span> 
-                                             <span className={selectedRacket >= totalRacket ? "text-red-500" : ""}>{selectedRacket}/{totalRacket}</span>
-                                          </div>
-                                          <div className="flex justify-between w-full text-slate-500">
-                                             <span>Raketsiz:</span> 
-                                             <span className={selectedNoRacket >= totalNoRacket ? "text-red-500" : ""}>{selectedNoRacket}/{totalNoRacket}</span>
-                                          </div>
-                                       </div>
-                                    </div>
+                                     );
+                                  })}
                                 </div>
                              </td>
                           );
                        })}
                     </tr>
                  ))}
+                 
+                 {uniqueTimeSlots.length === 0 && (
+                    <tr>
+                       <td colSpan={8} className="p-8 text-center text-slate-500 bg-slate-50/50 italic">Bu seviye için şu anda aktif seans bulunmuyor.</td>
+                    </tr>
+                 )}
               </tbody>
            </table>
         </div>
@@ -289,8 +302,13 @@ export default function MemberDashboard({
 
              {/* Modal Body */}
              <div className="p-6">
-                 <div className="mb-6 bg-blue-50/50 rounded-xl p-3 border border-blue-100 text-sm text-blue-800 font-medium text-center">
-                    {DAYS[selectedSession.day_of_week]} • {selectedSession.start_time.slice(0, 5)} - {selectedSession.end_time.slice(0, 5)} (Seviye {selectedSession.level})
+                 <div className="mb-6 bg-blue-50/50 rounded-xl p-3 border border-blue-100 flex flex-col items-center justify-center gap-1 text-blue-800 text-center">
+                    <span className="text-sm font-medium">
+                        {DAYS[selectedSession.day_of_week]} • {selectedSession.start_time.slice(0, 5)} - {selectedSession.end_time.slice(0, 5)}
+                    </span>
+                    <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-md font-mono font-bold uppercase mt-1">
+                        Kort {selectedSession.court || "A"} (Seviye {selectedSession.level})
+                    </span>
                  </div>
 
                  <form onSubmit={handleBook} className="space-y-4">
@@ -312,7 +330,7 @@ export default function MemberDashboard({
                           type="tel"
                           required
                           disabled={isPending}
-                          value={formData.phone_number}
+                         value={formData.phone_number}
                           onChange={(e) => setFormData({...formData, phone_number: e.target.value})}
                           className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
                           placeholder="05xxxxxxxxx"

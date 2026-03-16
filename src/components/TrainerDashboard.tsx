@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { createSession, deleteSession, trainerCancelReservation, updateTrainerProfile } from "@/app/actions";
+import { createSession, deleteSession, trainerCancelReservation, updateTrainerProfile, toggleSessionActive } from "@/app/actions";
 import { toast } from "sonner";
-import { Plus, Trash2, CalendarClock, Users2, UserPen, Loader2 } from "lucide-react";
+import { Plus, Trash2, CalendarClock, Users2, UserPen, Loader2, PowerOff, Power } from "lucide-react";
 
 const DAYS = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+const ORDERED_DAYS = [1, 2, 3, 4, 5, 6, 0]; // Monday to Sunday
 const LEVELS = [1, 2, 3, 4];
 
 export default function TrainerDashboard({ sessions, trainer }: { sessions: any[], trainer: any }) {
@@ -15,7 +16,8 @@ export default function TrainerDashboard({ sessions, trainer }: { sessions: any[
   // Profile Edit
   const [profileForm, setProfileForm] = useState({
      name: trainer?.name || "",
-     phone: trainer?.phone || ""
+     phone: trainer?.phone || "",
+     photo_url: trainer?.photo_url && trainer.photo_url !== "/mutenis.jpg" ? trainer.photo_url : ""
   });
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
@@ -52,12 +54,21 @@ export default function TrainerDashboard({ sessions, trainer }: { sessions: any[
      });
   };
 
+  const handleToggleActive = (id: string, currentStatus: boolean) => {
+     startTransition(async () => {
+        const res = await toggleSessionActive(id, !currentStatus);
+        if (res?.error) toast.error(res.error);
+        else toast.success(currentStatus ? "Seans pasife alındı." : "Seans aktifleştirildi.");
+     });
+  };
+
   const handleProfileUpdate = (e: React.FormEvent) => {
      e.preventDefault();
      startTransition(async () => {
         const data = new FormData();
         data.append("name", profileForm.name);
         data.append("phone", profileForm.phone);
+        if (profileForm.photo_url) data.append("photo_url", profileForm.photo_url);
         const res = await updateTrainerProfile(data);
         if (res?.error) toast.error(res.error);
         else toast.success("Profiliniz başarıyla güncellendi.");
@@ -87,7 +98,7 @@ export default function TrainerDashboard({ sessions, trainer }: { sessions: any[
                  Yeni Seans Oluştur
                </h2>
 
-               <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 items-end">
+               <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-4 items-end">
                  <div>
                    <label className="block text-sm font-medium text-slate-700 mb-1">Gün</label>
                    <select
@@ -95,9 +106,9 @@ export default function TrainerDashboard({ sessions, trainer }: { sessions: any[
                      className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                      required
                    >
-                     {DAYS.map((day, idx) => (
+                     {ORDERED_DAYS.map((idx) => (
                        <option key={idx} value={idx}>
-                         {day}
+                         {DAYS[idx]}
                        </option>
                      ))}
                    </select>
@@ -135,6 +146,18 @@ export default function TrainerDashboard({ sessions, trainer }: { sessions: any[
                    </select>
                  </div>
                  <div>
+                   <label className="block text-sm font-medium text-slate-700 mb-1">Kort</label>
+                   <select
+                     name="court"
+                     className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                   >
+                     <option value="A">Kort A (AEF Arkası, Yol)</option>
+                     <option value="B">Kort B (AEF Arkası, Diğer)</option>
+                     <option value="C">Kort C (RTE Yemekhane Yanı)</option>
+                     <option value="D">Kort D (Sağlık Bilimleri Kamp.)</option>
+                   </select>
+                 </div>
+                 <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">Raketli (Total)</label>
                     <input
                        type="number"
@@ -160,7 +183,7 @@ export default function TrainerDashboard({ sessions, trainer }: { sessions: any[
                  <button
                    type="submit"
                    disabled={isPending}
-                   className="col-span-1 lg:col-span-6 w-full mt-2 py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-medium transition-all focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:opacity-70 flex justify-center items-center gap-2 text-sm"
+                   className="col-span-1 md:col-span-2 lg:col-span-7 w-full mt-2 py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-medium transition-all focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:opacity-70 flex justify-center items-center gap-2 text-sm"
                  >
                    <Plus className="w-4 h-4" />
                    Seansı Oluştur
@@ -186,22 +209,38 @@ export default function TrainerDashboard({ sessions, trainer }: { sessions: any[
                            <div>
                                <div className="font-semibold text-slate-900 mb-1">
                                  {DAYS[sess.day_of_week]} • {sess.start_time.slice(0, 5)} - {sess.end_time.slice(0, 5)}
+                                 <span className="ml-2 font-mono bg-slate-100 px-2 py-0.5 rounded text-xs text-slate-600">Kort {sess.court || "A"}</span>
                                </div>
-                               <div className="text-xs font-medium px-2 py-1 bg-blue-100 text-blue-700 inline-block rounded-md">
-                                  Seviye {sess.level}
+                               <div className="flex gap-2 items-center mt-2">
+                                  <div className="text-xs font-medium px-2 py-1 bg-blue-100 text-blue-700 inline-block rounded-md">
+                                     Seviye {sess.level}
+                                  </div>
+                                  <div className={`text-xs font-medium px-2 py-1 rounded-md ${sess.is_active ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}`}>
+                                     {sess.is_active ? 'Yayında' : 'Arşivli/Gizli'}
+                                  </div>
                                </div>
                                <div className="text-sm text-slate-500 mt-2 font-medium">
-                                   Kapasite (Kalan): Raketli {sess.racket_capacity} | Raketsiz {sess.no_racket_capacity}
+                                   Total Kapasite: Raketli {sess.total_racket_capacity || sess.racket_capacity} | Raketsiz {sess.total_no_racket_capacity || sess.no_racket_capacity}
                                </div>
                            </div>
-                           <button
-                               onClick={() => handleDelete(sess.id)}
-                               disabled={isPending}
-                               className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors flex-shrink-0"
-                               title="Seansı Sil"
-                           >
-                               <Trash2 className="w-5 h-5" />
-                           </button>
+                           <div className="flex flex-col gap-2">
+                             <button
+                                 onClick={() => handleToggleActive(sess.id, sess.is_active)}
+                                 disabled={isPending}
+                                 className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors flex-shrink-0"
+                                 title={sess.is_active ? "Seansı Kapat (Arşivle)" : "Seansı Aktifleştir (Yayına Al)"}
+                             >
+                                 {sess.is_active ? <PowerOff className="w-5 h-5" /> : <Power className="w-5 h-5" />}
+                             </button>
+                             <button
+                                 onClick={() => handleDelete(sess.id)}
+                                 disabled={isPending}
+                                 className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors flex-shrink-0"
+                                 title="Seansı Kalıcı Olarak Sil"
+                             >
+                                 <Trash2 className="w-5 h-5" />
+                             </button>
+                           </div>
                         </div>
                         
                         <div className="p-5 flex-1 bg-white">
@@ -274,6 +313,16 @@ export default function TrainerDashboard({ sessions, trainer }: { sessions: any[
                        disabled={isPending}
                        value={profileForm.phone}
                        onChange={(e) => setProfileForm({...profileForm, phone: e.target.value})}
+                       className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
+                     />
+                 </div>
+                 <div>
+                     <label className="block text-sm font-medium text-slate-700 mb-1">Profil Fotoğrafı URL (Opsiyonel)</label>
+                     <input
+                       type="url" placeholder="https://..."
+                       disabled={isPending}
+                       value={profileForm.photo_url}
+                       onChange={(e) => setProfileForm({...profileForm, photo_url: e.target.value})}
                        className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
                      />
                  </div>

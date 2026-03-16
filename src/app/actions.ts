@@ -4,6 +4,28 @@ import { supabase } from "@/lib/supabase";
 import { login, getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 
+export function getActiveWeekStartDate(): string {
+  // Returns YYYY-MM-DD of the active Monday
+  // Mon-Fri -> This week's Monday
+  // Sat-Sun -> Next week's Monday
+  const now = new Date();
+  const day = now.getDay();
+  const monday = new Date(now);
+  
+  if (day === 6) {
+    monday.setDate(now.getDate() + 2);
+  } else if (day === 0) {
+    monday.setDate(now.getDate() + 1);
+  } else {
+    monday.setDate(now.getDate() - (day - 1));
+  }
+  
+  const yyyy = monday.getFullYear();
+  const mm = String(monday.getMonth() + 1).padStart(2, '0');
+  const dd = String(monday.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 export async function loginAction(formData: FormData) {
   const student_id = formData.get("student_id")?.toString();
 
@@ -74,6 +96,7 @@ export async function createSession(formData: FormData) {
   const level = parseInt(formData.get("level") as string);
   const racket_capacity = parseInt(formData.get("racket_capacity") as string);
   const no_racket_capacity = parseInt(formData.get("no_racket_capacity") as string);
+  const court = formData.get("court") as string || "A";
 
   if (racket_capacity + no_racket_capacity === 0) {
     return { error: "En az 1 kişilik kapasite girilmelidir." };
@@ -100,6 +123,7 @@ export async function createSession(formData: FormData) {
     no_racket_capacity,
     total_racket_capacity: racket_capacity,
     total_no_racket_capacity: no_racket_capacity,
+    court,
     is_active: true,
   });
 
@@ -137,12 +161,15 @@ export async function bookSessionAction(formData: FormData) {
     return { error: "Ad Soyad ve geçerli bir Telefon Numarası zorunludur." };
   }
 
+  const week_start_date = getActiveWeekStartDate();
+
   const { data, error } = await supabase.rpc("book_session", {
     p_session_id: session_id,
     p_student_id: sessionUser.student_id,
     p_name_surname: name_surname,
     p_phone_number: phone_number,
     p_has_racket: has_racket,
+    p_week_start_date: week_start_date,
   });
 
   if (error) {
@@ -223,6 +250,7 @@ export async function createStaffMember(formData: FormData) {
   const student_id = formData.get("student_id")?.toString().trim();
   const name = formData.get("name")?.toString().trim();
   const phone = formData.get("phone")?.toString().trim();
+  const photo_url = formData.get("photo_url")?.toString().trim() || "/mutenis.jpg";
   const role = formData.get("role")?.toString() as "admin" | "trainer";
 
   if (!student_id || !name || !role) {
@@ -241,7 +269,7 @@ export async function createStaffMember(formData: FormData) {
   const { error: trainerError } = await supabase
     .from("trainers")
     .upsert(
-      { student_id, name, phone },
+      { student_id, name, phone, photo_url },
       { onConflict: "student_id" }
     );
 
@@ -257,6 +285,7 @@ export async function updateTrainerProfile(formData: FormData) {
 
   const name = formData.get("name")?.toString().trim();
   const phone = formData.get("phone")?.toString().trim();
+  const photo_url = formData.get("photo_url")?.toString().trim();
   
   // Sadece öğrenci numarası ile profil güncellemesine izin ver. (Role kontrolü: trainer veya admin olabilir)
   if (sessionUser.role !== "trainer" && sessionUser.role !== "admin") {
@@ -267,7 +296,7 @@ export async function updateTrainerProfile(formData: FormData) {
 
   const { error } = await supabase
     .from("trainers")
-    .update({ name, phone })
+    .update({ name, phone, ...(photo_url ? { photo_url } : {}) })
     .eq("student_id", sessionUser.student_id);
 
   if (error) return { error: "Profil güncellenemedi." };
@@ -322,6 +351,24 @@ export async function trainerCancelReservation(reservation_id: string) {
         .eq("id", res.session_id);
     }
   }
+
+  revalidatePath("/trainer");
+  revalidatePath("/");
+  return { success: true };
+}
+
+export async function toggleSessionActive(session_id: string, is_active: boolean) {
+  const sessionUser = await getSession();
+  if (!sessionUser || (sessionUser.role !== "trainer" && sessionUser.role !== "admin")) {
+      return { error: "Yetkisiz erişim" };
+  }
+
+  const { error } = await supabase
+    .from("sessions")
+    .update({ is_active })
+    .eq("id", session_id);
+
+  if (error) return { error: "Durum güncellenemedi." };
 
   revalidatePath("/trainer");
   revalidatePath("/");

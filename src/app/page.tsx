@@ -16,6 +16,7 @@ export default async function MemberPage() {
       id,
       session_id,
       name_surname,
+      phone_number,
       has_racket,
       created_at,
       sessions (
